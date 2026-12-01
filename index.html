@@ -1,0 +1,1399 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Daily Expenses</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Space+Grotesk:wght@500;700&family=IBM+Plex+Mono:wght@400;500&display=swap">
+<style>
+/* Layout: a notebook-style ledger sheet for the daily entry (numbers sit in the margin gutter),
+   plus a sticky tab bar and filter-first dashboards made of KPI tiles and chart cards. */
+:root{
+  --bg:#f2f5fa; --surface:#ffffff; --surface-2:#e9eff8; --fg:#141b2d; --muted:#586277;
+  --line:#dce3ee; --rule:#d6e3f4; --margin:#ecc6c6;
+  --accent:#1757ac; --accent-fg:#ffffff; --accent-soft:#dbe8fa;
+  --sales:#257de0; --exp:#f47230;
+  --good:#0a7a1b; --bad:#c62f30; --warn-bg:#fff3d6; --warn-fg:#6b4a00;
+  --grid:#e3e8f1; --axis:#c2c8d4; --hover:#edf2fa;
+  --font-ui:Inter,system-ui,-apple-system,"Segoe UI",sans-serif;
+  --font-head:"Space Grotesk",Inter,system-ui,sans-serif;
+  --font-num:"IBM Plex Mono",ui-monospace,SFMono-Regular,Menlo,monospace;
+}
+@media (prefers-color-scheme: dark){
+  :root:not([data-theme="light"]){
+    --bg:#0e1320; --surface:#161d2e; --surface-2:#1d2539; --fg:#e8ecf5; --muted:#9ba6bb;
+    --line:#283149; --rule:#263250; --margin:#4a3340;
+    --accent:#6aabf1; --accent-fg:#0b1220; --accent-soft:#1f3050;
+    --sales:#338ced; --exp:#e76624;
+    --good:#53c556; --bad:#f07070; --warn-bg:#3a2e10; --warn-fg:#f3d28a;
+    --grid:#283149; --axis:#474f66; --hover:#1d2539;
+    color-scheme:dark;
+  }
+}
+:root[data-theme="dark"]{
+  --bg:#0e1320; --surface:#161d2e; --surface-2:#1d2539; --fg:#e8ecf5; --muted:#9ba6bb;
+  --line:#283149; --rule:#263250; --margin:#4a3340;
+  --accent:#6aabf1; --accent-fg:#0b1220; --accent-soft:#1f3050;
+  --sales:#338ced; --exp:#e76624;
+  --good:#53c556; --bad:#f07070; --warn-bg:#3a2e10; --warn-fg:#f3d28a;
+  --grid:#283149; --axis:#474f66; --hover:#1d2539;
+  color-scheme:dark;
+}
+*{box-sizing:border-box}
+body{background:var(--bg);color:var(--fg);font:15px/1.45 var(--font-ui);
+  padding-block:0 48px;
+  padding-left:max(16px,env(safe-area-inset-left,0px));
+  padding-right:max(16px,env(safe-area-inset-right,0px))}
+body::before{content:"";position:fixed;inset:0 0 auto;height:env(safe-area-inset-top,0px);background:var(--bg);z-index:30}
+.wrap{max-width:780px;margin:0 auto}
+button,input,select{font:inherit;color:inherit}
+h1,h2,h3{font-family:var(--font-head);margin:0;text-wrap:balance}
+.top{position:sticky;top:env(safe-area-inset-top,0px);z-index:20;background:var(--bg);padding-top:14px}
+.brand{display:flex;align-items:center;justify-content:space-between;gap:12px}
+.brand h1{font-size:22px;font-weight:700;letter-spacing:-.01em}
+.who{display:flex;align-items:center;gap:8px;min-width:0}
+.who img{width:28px;height:28px;border-radius:50%;flex:none}
+.badge{font-size:11px;font-weight:600;letter-spacing:.06em;text-transform:uppercase;padding:3px 8px;border-radius:999px;background:var(--accent-soft);color:var(--accent);white-space:nowrap}
+.tabs{display:flex;gap:6px;overflow-x:auto;padding:12px 0;scrollbar-width:none}
+.tabs::-webkit-scrollbar{display:none}
+.tab{flex:none;border:1px solid var(--line);background:var(--surface);border-radius:999px;padding:7px 14px;cursor:pointer;font-weight:500;color:var(--muted)}
+.tab[aria-selected="true"]{background:var(--accent);border-color:var(--accent);color:var(--accent-fg)}
+.tab:focus-visible,.btn:focus-visible,.seg button:focus-visible,svg.chart:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+main{padding-top:6px}
+.eyebrow{font-size:11px;font-weight:600;letter-spacing:.08em;text-transform:uppercase;color:var(--muted)}
+.banner{background:var(--warn-bg);color:var(--warn-fg);border-radius:10px;padding:10px 12px;margin:0 0 12px;font-size:14px}
+.datebar{display:flex;align-items:flex-end;justify-content:space-between;gap:12px;flex-wrap:wrap;margin:4px 0 12px}
+.date{font:700 20px var(--font-head)}
+.auto{font-size:12px;color:var(--muted);border:1px dashed var(--axis);border-radius:6px;padding:3px 8px}
+.admindate{display:flex;gap:8px;align-items:center}
+.admindate input{height:38px;border:1px solid var(--line);background:var(--surface);border-radius:8px;padding:0 8px}
+.sheet{position:relative;background:var(--surface);border:1px solid var(--line);border-radius:12px;overflow:hidden}
+.sheet::before{content:"";position:absolute;left:40px;top:0;bottom:0;width:1px;background:var(--margin);pointer-events:none}
+.row{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:11px 14px 11px 54px;border-bottom:1px solid var(--rule);min-height:58px}
+.row:last-child{border-bottom:0}
+.row label,.row .lbl{font-weight:500}
+.row small{display:block;color:var(--muted);font-size:12px;font-weight:400;line-height:1.3}
+.field{display:flex;align-items:center;gap:6px;border:1px solid var(--line);background:var(--bg);border-radius:8px;padding:0 10px;height:42px;width:min(190px,48%);flex:none}
+.field:focus-within{outline:2px solid var(--accent);outline-offset:1px}
+.field .cur{color:var(--muted);font-family:var(--font-num);font-size:13px}
+.field input{flex:1;min-width:0;border:0;background:transparent;text-align:right;font-family:var(--font-num);font-size:15px;outline:0;padding:0}
+.field input:disabled{opacity:.7}
+.out{font:500 16px var(--font-num);text-align:right}
+.calc{background:var(--surface-2)}
+.calc.big .out{font:700 22px var(--font-head)}
+.sect{padding:12px 14px 4px 54px;border-bottom:1px solid var(--rule)}
+.exphead{display:grid;grid-template-columns:32px minmax(0,1fr) minmax(0,116px) 30px;gap:8px;padding:6px 10px 6px 8px;border-bottom:1px solid var(--rule);color:var(--muted);font-size:12px}
+.exphead span:nth-child(2){grid-column:2}
+.exphead span:nth-child(3){text-align:right;padding-right:10px}
+.exprow{display:grid;grid-template-columns:32px minmax(0,1fr) minmax(0,116px) 30px;gap:8px;align-items:center;padding:8px 10px 8px 8px;border-bottom:1px solid var(--rule)}
+.exprow .no{text-align:right;color:var(--muted);font-family:var(--font-num);font-size:13px;padding-right:2px}
+.exprow .nm{height:40px;border:1px solid var(--line);background:var(--bg);border-radius:8px;padding:0 10px;min-width:0;width:100%}
+.exprow .field{width:100%;height:40px}
+.x{width:30px;height:30px;border:0;background:transparent;color:var(--muted);border-radius:6px;cursor:pointer;font-size:18px;line-height:1}
+.x:hover:not(:disabled){background:var(--surface-2);color:var(--bad)}
+.exprow .nm:focus-visible{outline:2px solid var(--accent);outline-offset:1px}
+.srcmid{display:flex;gap:6px;min-width:0}
+.stype{flex:1 1 118px;min-width:0;height:40px;border:1px solid var(--line);background:var(--bg);border-radius:8px;padding:0 6px}
+.srcmid .nm{flex:1 1 90px;min-width:0}
+.stype:focus-visible{outline:2px solid var(--accent);outline-offset:1px}
+.noexp{padding:14px 14px 14px 54px;color:var(--muted);font-size:14px;border-bottom:1px solid var(--rule)}
+.addwrap{padding:8px 14px 8px 54px;border-bottom:1px solid var(--rule)}
+.btn{height:40px;border:1px solid var(--line);background:var(--surface);border-radius:8px;padding:0 14px;cursor:pointer;font-weight:500}
+.btn:hover:not(:disabled){background:var(--surface-2)}
+.btn.primary{background:var(--accent);border-color:var(--accent);color:var(--accent-fg)}
+.btn.primary:hover:not(:disabled){background:var(--accent);filter:brightness(1.08)}
+.btn.danger{color:var(--bad)}
+.btn.small{height:32px;padding:0 10px;font-size:13px}
+.btn:disabled{opacity:.5;cursor:not-allowed}
+.hint{padding:8px 14px 10px 54px;font-size:13px;color:var(--muted);border-bottom:1px solid var(--rule);display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+.savebar{display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap;color:var(--muted);font-size:13px;padding:10px 2px}
+.filters{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin:6px 0 14px}
+.filters select,.filters input{height:40px;border:1px solid var(--line);background:var(--surface);border-radius:8px;padding:0 10px}
+.filters .btn{width:40px;padding:0}
+.kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;margin-bottom:14px}
+.kpi{background:var(--surface);border:1px solid var(--line);border-radius:10px;padding:12px}
+.kpi .v{font:700 22px var(--font-head);margin-top:2px;overflow-wrap:anywhere}
+.kpi .s{font-size:12px;color:var(--muted)}
+.card{background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:14px;margin-bottom:14px;min-width:0}
+.chead{display:flex;justify-content:space-between;align-items:flex-start;gap:10px;margin-bottom:8px}
+.chead h3{font-size:16px;font-weight:700}
+.chead p{margin:2px 0 0;color:var(--muted);font-size:13px}
+.seg{display:flex;border:1px solid var(--line);border-radius:8px;overflow:hidden;flex:none}
+.seg button{border:0;background:transparent;padding:5px 10px;font-size:12px;cursor:pointer;color:var(--muted)}
+.seg button[aria-pressed="true"]{background:var(--accent-soft);color:var(--accent);font-weight:600}
+.legend{display:flex;gap:16px;flex-wrap:wrap;font-size:12px;color:var(--muted);margin:2px 0 6px}
+.legend span{display:inline-flex;align-items:center;gap:6px}
+.sw{display:inline-block;width:10px;height:10px;border-radius:2px}
+.sw.line{height:3px;width:14px;border-radius:2px}
+.plot{width:100%;min-width:0}
+svg.chart{display:block;touch-action:pan-y;overflow:visible}
+svg.chart text{fill:var(--muted);font:11px var(--font-num)}
+svg.chart text.val{fill:var(--fg)}
+svg.chart text.lbl{font-family:var(--font-ui);font-size:12px;fill:var(--fg)}
+.tblwrap{overflow-x:auto}
+table{border-collapse:collapse;width:100%;font-size:13px}
+th,td{padding:8px 10px;border-bottom:1px solid var(--line);text-align:right;white-space:nowrap}
+th:first-child,td:first-child{text-align:left}
+th{color:var(--muted);font-weight:600;font-size:12px}
+td.num{font-family:var(--font-num)}
+.empty{border:1px dashed var(--axis);border-radius:12px;padding:28px 16px;text-align:center;color:var(--muted)}
+.empty strong{display:block;color:var(--fg);font:700 16px var(--font-head);margin-bottom:4px}
+#tip{position:fixed;z-index:50;pointer-events:none;background:var(--surface);border:1px solid var(--line);border-radius:8px;padding:8px 10px;box-shadow:0 6px 20px rgba(0,0,0,.18);font-size:12px;min-width:120px;max-width:230px}
+#tip .t{color:var(--muted);margin-bottom:4px}
+#tip .r{display:flex;align-items:center;gap:8px;justify-content:space-between}
+#tip .r b{font:600 13px var(--font-num);color:var(--fg)}
+#tip .k{display:inline-block;width:12px;height:3px;border-radius:2px;margin-right:6px;vertical-align:middle}
+.admin h2{font-size:17px;margin:0 0 8px}
+.admin .form{display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:10px;align-items:end}
+.admin label{display:block;font-size:12px;color:var(--muted);margin-bottom:4px}
+.admin input[type=text]{width:100%;height:40px;border:1px solid var(--line);background:var(--bg);border-radius:8px;padding:0 10px}
+.roles{display:grid;gap:8px;margin:0;padding:0;list-style:none;font-size:14px}
+.roles b{font-weight:600}
+.gate{max-width:420px;margin:80px auto;text-align:center}
+@media (prefers-reduced-motion:no-preference){.tab,.btn{transition:background .15s,color .15s}}
+@media (max-width:420px){.row{padding-left:52px}.field{width:52%}}
+
+[hidden]{display:none!important}
+body{margin:0}
+img{max-width:100%}
+.authwrap{position:fixed;inset:0;z-index:100;background:var(--bg);display:flex;align-items:flex-start;justify-content:center;padding:16px;overflow:auto}
+.authcard{width:100%;max-width:380px;background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:22px;margin:max(24px,8vh) 0}
+.authcard h2{font-size:22px;margin:0 0 4px}
+.authcard p{color:var(--muted);margin:0 0 16px;font-size:14px}
+.authcard p.authnote{margin:14px 0 0;font-size:12px}
+.authf{margin-bottom:12px}
+.authf label{display:block;font-size:12px;font-weight:600;color:var(--muted);margin-bottom:4px}
+.authin{width:100%;height:44px;border:1px solid var(--line);background:var(--bg);border-radius:8px;padding:0 12px}
+.authin:focus-visible{outline:2px solid var(--accent);outline-offset:1px}
+.autherr{min-height:20px;color:var(--bad);font-size:13px;margin-bottom:8px}
+.authcheck{display:flex;gap:8px;align-items:center;font-size:13px;color:var(--muted);margin-bottom:10px}
+.authcard .btn{width:100%;height:44px}
+.who .uname{font-size:13px;max-width:110px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.badge.off{background:var(--surface-2);color:var(--muted)}
+.acct{display:flex;gap:14px;align-items:center}
+.acct img{border-radius:50%}
+.msg{font-size:13px;min-height:18px}
+.resetrow{display:flex;gap:6px;flex-wrap:wrap;align-items:center}
+.admin .resetrow input[type=password]{width:140px;height:32px;border:1px solid var(--line);background:var(--bg);border-radius:8px;padding:0 8px}
+.admin input[type=password]{width:100%;height:40px;border:1px solid var(--line);background:var(--bg);border-radius:8px;padding:0 10px}
+.admin .banner{margin-bottom:12px}
+.urow{display:grid;gap:8px;padding:12px 0;border-top:1px solid var(--line)}
+.uline{display:flex;gap:8px;align-items:center;justify-content:space-between;flex-wrap:wrap}
+.srcmid{flex-wrap:wrap}
+.stype{flex:1 1 100px}
+.srcmid .nm{flex:1 1 100px}
+@media (max-width:480px){.who .uname{display:none}}
+</style>
+</head>
+<body>
+
+<div class="wrap" id="root" hidden>
+  <div class="top">
+    <div class="brand">
+      <h1 id="shop">Daily Expenses</h1>
+      <div class="who"><img id="avatar" alt="" hidden><span class="uname" id="uname"></span><span class="badge" id="role">Loading</span><button class="btn small" type="button" id="signout">Sign out</button></div>
+    </div>
+    <nav class="tabs" id="tabs" role="tablist" aria-label="Sections">
+      <button class="tab" role="tab" data-tab="entry" type="button">Entry</button>
+      <button class="tab" role="tab" data-tab="daily" type="button">Daily</button>
+      <button class="tab" role="tab" data-tab="monthly" type="button">Monthly</button>
+      <button class="tab" role="tab" data-tab="yearly" type="button">Yearly</button>
+      <button class="tab" role="tab" data-tab="admin" type="button" id="adminTab" hidden>Admin</button>
+      <button class="tab" role="tab" data-tab="users" type="button" id="usersTab" hidden>Users</button>
+      <button class="tab" role="tab" data-tab="account" type="button">Account</button>
+    </nav>
+  </div>
+
+  <div class="banner" id="banner" hidden></div>
+  <div class="gate" id="gate" hidden>
+    <h2>Sign in to open the ledger</h2>
+    <p style="color:var(--muted)">This ledger is shared. Open it from Claude while signed in to see and edit the daily entries.</p>
+  </div>
+
+  <main id="main">
+    <section id="view-entry" hidden>
+      <div class="datebar">
+        <div>
+          <div class="eyebrow">Date</div>
+          <div class="date" id="dateText">&nbsp;</div>
+        </div>
+        <span class="auto" id="dateAuto">Automatic</span>
+        <div class="admindate" id="adminDate" hidden>
+          <input type="date" id="dateInput" aria-label="Pick a date to view or edit">
+          <button class="btn" type="button" id="todayBtn">Today</button>
+        </div>
+      </div>
+      <div class="banner" id="entryNote" hidden></div>
+      <div class="sheet">
+        <div class="sect eyebrow">Start cash</div>
+        <div class="exphead"><span></span><span>Source</span><span>Amount</span><span></span></div>
+        <div id="srows"></div>
+        <div class="noexp" id="nosrc">No start cash added yet.</div>
+        <div class="addwrap"><button class="btn" type="button" id="addSrc">+ Add start cash</button></div>
+        <div class="hint" id="hint" hidden></div>
+        <div class="row calc"><span class="lbl">Start cash total</span><output class="out" id="startTot">—</output></div>
+        <div class="sect eyebrow">Expenses</div>
+        <div class="exphead"><span></span><span>Company name</span><span>Given amount</span><span></span></div>
+        <div id="exprows"></div>
+        <div class="noexp" id="noexp">No expenses yet.</div>
+        <div class="addwrap"><button class="btn" type="button" id="addExp">+ Add expense</button></div>
+        <div class="row calc"><span class="lbl">Total expenses</span><output class="out" id="totExp">—</output></div>
+        <div class="row"><label for="end">End cash</label><div class="field"><span class="cur"></span><input id="end" inputmode="decimal" autocomplete="off" placeholder="0"></div></div>
+        <div class="row calc big"><div><span class="lbl">Total sale</span><small>End cash + Total expenses − Start cash</small></div><output class="out" id="sale">—</output></div>
+        <div class="row"><label for="hand">Cash in hand</label><div class="field"><span class="cur"></span><input id="hand" inputmode="decimal" autocomplete="off" placeholder="0"></div></div>
+        <div class="row calc"><div><span class="lbl">Next day start cash</span><small>End cash − Cash in hand. Becomes tomorrow's Start cash automatically.</small></div><output class="out" id="next">—</output></div>
+      </div>
+      <div class="savebar"><span id="status" aria-live="polite"></span><span id="editedBy"></span></div>
+    </section>
+
+    <section id="view-daily" hidden>
+      <div class="filters">
+        <button class="btn" type="button" id="dPrev" aria-label="Previous day">‹</button>
+        <input type="date" id="dDate" aria-label="Date">
+        <button class="btn" type="button" id="dNext" aria-label="Next day">›</button>
+        <button class="btn" type="button" id="dToday">Today</button>
+      </div>
+      <div id="dailyBody"></div>
+    </section>
+
+    <section id="view-monthly" hidden>
+      <div class="filters">
+        <button class="btn" type="button" id="mPrev" aria-label="Previous month">‹</button>
+        <select id="mMonth" aria-label="Month"></select>
+        <select id="mYear" aria-label="Year"></select>
+        <button class="btn" type="button" id="mNext" aria-label="Next month">›</button>
+      </div>
+      <div id="monthlyBody"></div>
+    </section>
+
+    <section id="view-yearly" hidden>
+      <div class="filters">
+        <button class="btn" type="button" id="yPrev" aria-label="Previous year">‹</button>
+        <select id="yYear" aria-label="Year"></select>
+        <button class="btn" type="button" id="yNext" aria-label="Next year">›</button>
+      </div>
+      <div id="yearlyBody"></div>
+    </section>
+
+    <section id="view-admin" class="admin" hidden>
+      <div id="adminBody"></div>
+    </section>
+
+    <section id="view-users" class="admin" hidden>
+      <div id="usersBody"></div>
+    </section>
+
+    <section id="view-account" class="admin" hidden>
+      <div id="accountBody"></div>
+    </section>
+  </main>
+</div>
+<div class="authwrap" id="auth" hidden></div>
+<div id="tip" hidden></div>
+
+<script>
+(async function(){
+"use strict";
+
+/* ---------- helpers ---------- */
+const $=(s,r=document)=>r.querySelector(s);
+const $$=(s,r=document)=>Array.from(r.querySelectorAll(s));
+function h(tag,props,...kids){
+  const e=document.createElement(tag);
+  if(props)for(const k in props){
+    const v=props[k]; if(v==null||v===false)continue;
+    if(k==='class')e.className=v;
+    else if(k.slice(0,2)==='on')e.addEventListener(k.slice(2),v);
+    else e.setAttribute(k,v===true?'':String(v));
+  }
+  for(const c of kids.flat()){ if(c==null||c===false)continue; e.append(c.nodeType?c:document.createTextNode(String(c))); }
+  return e;
+}
+function sv(tag,attrs,...kids){
+  const e=document.createElementNS('http://www.w3.org/2000/svg',tag);
+  for(const k in attrs){ if(attrs[k]!=null)e.setAttribute(k,String(attrs[k])); }
+  for(const c of kids){ if(c==null)continue; e.append(c.nodeType?c:document.createTextNode(String(c))); }
+  return e;
+}
+const clone=o=>JSON.parse(JSON.stringify(o));
+const pad=n=>String(n).padStart(2,'0');
+const ymd=d=>d.getFullYear()+'-'+pad(d.getMonth()+1)+'-'+pad(d.getDate());
+const todayStr=()=>ymd(new Date());
+const parseD=s=>{const p=s.split('-').map(Number);return new Date(p[0],p[1]-1,p[2]);};
+const addDays=(s,n)=>{const d=parseD(s);d.setDate(d.getDate()+n);return ymd(d);};
+const fmtLong=s=>parseD(s).toLocaleDateString(undefined,{weekday:'long',day:'numeric',month:'long',year:'numeric'});
+const fmtShort=s=>parseD(s).toLocaleDateString(undefined,{day:'numeric',month:'short'});
+const MONTHS=Array.from({length:12},(_,i)=>new Date(2000,i,1).toLocaleDateString(undefined,{month:'long'}));
+const MONTHS_S=Array.from({length:12},(_,i)=>new Date(2000,i,1).toLocaleDateString(undefined,{month:'short'}));
+const nf=new Intl.NumberFormat('en-US',{maximumFractionDigits:2});
+let settings={shopName:'Daily Expenses',currency:'৳'};
+const fmt=n=>(n==null||isNaN(n))?'—':nf.format(n);
+const money=n=>n==null?'—':(n<0?'−':'')+settings.currency+nf.format(Math.abs(n));
+const compact=n=>{const a=Math.abs(n);if(a>=1e6)return +(n/1e6).toFixed(1)+'M';if(a>=1e3)return +(n/1e3).toFixed(1)+'k';return String(Math.round(n));};
+function num(s){s=String(s).replace(/,/g,'').trim();if(s===''||s==='-'||s==='.')return null;const n=Number(s);return isFinite(n)?n:null;}
+const store=(k,v)=>{try{if(v===undefined)return localStorage.getItem(k);localStorage.setItem(k,v);}catch(e){return null;}};
+
+/* ---------- local storage layer (accounts + ledger data live in this browser) ---------- */
+const LS={
+  get(k){try{return localStorage.getItem(k);}catch(e){return null;}},
+  set(k,v){try{localStorage.setItem(k,v);return true;}catch(e){return false;}},
+  del(k){try{localStorage.removeItem(k);}catch(e){}}
+};
+const SS={
+  get(k){try{return sessionStorage.getItem(k);}catch(e){return null;}},
+  set(k,v){try{sessionStorage.setItem(k,v);}catch(e){}},
+  del(k){try{sessionStorage.removeItem(k);}catch(e){}}
+};
+const K_DATA='dxledger.data.v1',K_USERS='dxledger.users.v1',K_SESS='dxledger.session.v1',K_LOCK='dxledger.lock.v1';
+const storageOK=LS.set('dxledger.test','1');LS.del('dxledger.test');
+const memStore={};
+function rd(k,def){const raw=storageOK?LS.get(k):memStore[k];if(!raw)return def;try{return JSON.parse(raw);}catch(e){return def;}}
+function wr(k,v){const s=JSON.stringify(v);if(storageOK)LS.set(k,s);else memStore[k]=s;}
+
+let DATA=rd(K_DATA,{days:{},settings:{}});
+if(!DATA.days)DATA.days={};
+if(!DATA.settings)DATA.settings={};
+const listeners=new Set();
+function persist(){wr(K_DATA,DATA);}
+function notify(){listeners.forEach(f=>{try{f();}catch(e){}});}
+window.addEventListener('storage',e=>{if(e.key===K_DATA){DATA=rd(K_DATA,{days:{},settings:{}});if(!DATA.days)DATA.days={};if(!DATA.settings)DATA.settings={};notify();}});
+function deepMerge(t,s){
+  for(const k in s){const v=s[k];
+    if(v&&typeof v==='object'&&!Array.isArray(v)){if(!t[k]||typeof t[k]!=='object')t[k]={};deepMerge(t[k],v);}
+    else t[k]=v;}
+  return t;
+}
+const snapDoc=(id,obj)=>({id:id,exists:obj!==undefined,data:()=>obj===undefined?undefined:clone(obj),metadata:{fromCache:false,hasPendingWrites:false}});
+const db={
+  doc(path){
+    const a=path.split('/'),cn=a[0],id=a[1];
+    const col=()=>DATA[cn]||(DATA[cn]={});
+    return {
+      id:id,path:path,
+      async get(){return snapDoc(id,col()[id]);},
+      async set(d){col()[id]=clone(d);persist();notify();},
+      async update(d){const c=col();if(c[id]===undefined)throw {code:'invalid_argument',message:'Document is missing'};deepMerge(c[id],clone(d));persist();notify();},
+      async delete(){delete col()[id];persist();notify();},
+      onSnapshot(next){
+        let last='\u0000';
+        const f=()=>{const o=col()[id];const s=JSON.stringify(o)||'';if(s===last)return;last=s;next(snapDoc(id,o));};
+        listeners.add(f);setTimeout(f,0);return()=>listeners.delete(f);
+      }
+    };
+  },
+  collection(name){
+    return {
+      onSnapshot(next){
+        let last=null;
+        const f=()=>{
+          const c=DATA[name]||{};const s=JSON.stringify(c);if(s===last)return;last=s;
+          const docs=Object.keys(c).sort().map(id=>snapDoc(id,c[id]));
+          next({docs:docs,size:docs.length,empty:!docs.length,metadata:{fromCache:false,hasPendingWrites:false}});
+        };
+        listeners.add(f);setTimeout(f,0);return()=>listeners.delete(f);
+      }
+    };
+  }
+};
+const dl={
+  async save(r){
+    const ext=(r.filename.split('.').pop()||'').toLowerCase();
+    const type=ext==='json'?'application/json':ext==='csv'?'text/csv':'text/plain';
+    const a=document.createElement('a');
+    a.href=URL.createObjectURL(new Blob([r.data],{type:type}));a.download=r.filename;
+    document.body.append(a);a.click();a.remove();
+    setTimeout(()=>URL.revokeObjectURL(a.href),3000);
+    return {status:'saved'};
+  }
+};
+
+/* ---------- accounts ---------- */
+const hex=buf=>Array.from(new Uint8Array(buf)).map(b=>b.toString(16).padStart(2,'0')).join('');
+async function hashPw(pw,salt){
+  try{
+    if(window.crypto&&crypto.subtle){
+      const enc=new TextEncoder();
+      const key=await crypto.subtle.importKey('raw',enc.encode(pw),'PBKDF2',false,['deriveBits']);
+      const bits=await crypto.subtle.deriveBits({name:'PBKDF2',hash:'SHA-256',salt:enc.encode(salt),iterations:150000},key,256);
+      return 'p1:'+hex(bits);
+    }
+  }catch(e){}
+  let h1=0xdeadbeef,h2=0x41c6ce57;const s=salt+':'+pw;
+  for(let i=0;i<s.length;i++){const c=s.charCodeAt(i);h1=Math.imul(h1^c,2654435761);h2=Math.imul(h2^c,1597334677);}
+  h1=Math.imul(h1^(h1>>>16),2246822507)^Math.imul(h2^(h2>>>13),3266489909);
+  h2=Math.imul(h2^(h2>>>16),2246822507)^Math.imul(h1^(h1>>>13),3266489909);
+  return 'f1:'+(4294967296*(2097151&h2)+(h1>>>0)).toString(16);
+}
+const randId=()=>Math.random().toString(36).slice(2,10)+Date.now().toString(36).slice(-4);
+let USERS=rd(K_USERS,[]);
+const saveUsers=()=>wr(K_USERS,USERS);
+window.addEventListener('storage',e=>{if(e.key===K_USERS)USERS=rd(K_USERS,[]);});
+async function makeUser(o){
+  const salt=randId()+randId();
+  return {id:'u'+randId(),name:o.name.trim(),username:o.username.trim().toLowerCase(),role:o.role,active:true,salt:salt,hash:await hashPw(o.password,salt),created:Date.now(),lastLogin:null};
+}
+function validateNew(o){
+  if(!o.name.trim())return 'Enter a name.';
+  if(!/^[a-z0-9._-]{3,24}$/i.test(o.username.trim()))return 'Username needs 3 to 24 letters, numbers, dots, dashes or underscores.';
+  if(USERS.some(u=>u.username===o.username.trim().toLowerCase()))return 'That username is already taken.';
+  if(o.password.length<6)return 'Password needs at least 6 characters.';
+  return '';
+}
+function initialsAvatar(name){
+  const t=(name||'?').trim().split(/\s+/).slice(0,2).map(w=>w[0]||'').join('').toUpperCase().replace(/[^A-Z0-9ঀ-৿]/g,'')||'?';
+  const svg='<svg xmlns="http://www.w3.org/2000/svg" width="56" height="56"><rect width="56" height="56" rx="28" fill="#1757ac"/><text x="28" y="36" font-family="Arial,sans-serif" font-size="22" font-weight="700" text-anchor="middle" fill="#ffffff">'+t+'</text></svg>';
+  return 'data:image/svg+xml;charset=utf-8,'+encodeURIComponent(svg);
+}
+const roleLabel=r=>r==='admin'?'Admin':r==='staff'?'Staff':'View only';
+const activeAdmins=()=>USERS.filter(u=>u.role==='admin'&&u.active);
+
+/* ---------- sign in / first-run setup ---------- */
+function authFlow(){
+  return new Promise(resolve=>{
+    const sid=LS.get(K_SESS)||SS.get(K_SESS);
+    if(sid){const u=USERS.find(x=>x.id===sid&&x.active);if(u){resolve(u);return;}}
+    const box=$('#auth');box.hidden=false;
+    const first=USERS.length===0;
+    const err=h('div',{class:'autherr',role:'alert'});
+    const inp={};
+    function field(id,label,type,ac){
+      const i=h('input',{id:'a-'+id,type:type,autocomplete:ac,class:'authin',autocapitalize:'off',spellcheck:'false'});
+      inp[id]=i;return h('div',{class:'authf'},h('label',{for:'a-'+id},label),i);
+    }
+    const show=h('input',{type:'checkbox',id:'a-show'});
+    show.addEventListener('change',()=>{Object.keys(inp).forEach(k=>{if(/pass|confirm/.test(k))inp[k].type=show.checked?'text':'password';});});
+    const showRow=h('label',{class:'authcheck',for:'a-show'},show,'Show password');
+    const remember=h('input',{type:'checkbox',id:'a-rem',checked:true});
+    const remRow=h('label',{class:'authcheck',for:'a-rem'},remember,'Keep me signed in on this device');
+    const btn=h('button',{class:'btn primary',type:'submit'},first?'Create admin account':'Sign in');
+    let form;
+    if(first){
+      form=h('form',{novalidate:true},
+        h('h2',null,'Set up your ledger'),
+        h('p',null,'Create the first account. It will be the admin, who can add everyone else.'),
+        field('name','Your name','text','name'),field('user','Username','text','username'),
+        field('pass','Password','password','new-password'),field('confirm','Confirm password','password','new-password'),
+        showRow,remRow,err,btn);
+    }else{
+      form=h('form',{novalidate:true},
+        h('h2',null,'Sign in'),
+        h('p',null,'Use the username and password your admin gave you.'),
+        field('user','Username','text','username'),field('pass','Password','password','current-password'),
+        showRow,remRow,err,btn,
+        h('p',{class:'authnote'},'Forgot your password? Ask an admin to reset it in the Users tab.'));
+    }
+    box.replaceChildren(h('div',{class:'authcard'},form));
+    inp.user.focus();
+    function done(u){
+      (remember.checked?LS:SS).set(K_SESS,u.id);
+      u.lastLogin=Date.now();saveUsers();
+      box.hidden=true;box.replaceChildren();resolve(u);
+    }
+    form.addEventListener('submit',async e=>{
+      e.preventDefault();err.textContent='';btn.disabled=true;
+      try{
+        if(first){
+          const o={name:inp.name.value,username:inp.user.value,password:inp.pass.value,role:'admin'};
+          let m=validateNew(o);if(!m&&inp.pass.value!==inp.confirm.value)m='The two passwords don’t match.';
+          if(m){err.textContent=m;return;}
+          const u=await makeUser(o);USERS.push(u);saveUsers();done(u);return;
+        }
+        const lk=rd(K_LOCK,{n:0,until:0});
+        if(lk.until>Date.now()){err.textContent='Too many attempts. Try again in '+Math.ceil((lk.until-Date.now())/1000)+' seconds.';return;}
+        const u=USERS.find(x=>x.username===inp.user.value.trim().toLowerCase());
+        const ok=u&&(await hashPw(inp.pass.value,u.salt))===u.hash;
+        if(!ok){
+          const n=(lk.n||0)+1;wr(K_LOCK,{n:n>=5?0:n,until:n>=5?Date.now()+30000:0});
+          err.textContent=n>=5?'Too many attempts. Try again in 30 seconds.':'Wrong username or password.';return;
+        }
+        if(!u.active){err.textContent='This account is turned off. Ask an admin to turn it on.';return;}
+        wr(K_LOCK,{n:0,until:0});done(u);
+      }finally{btn.disabled=false;}
+    });
+  });
+}
+const sessionUser=await authFlow();
+$('#root').hidden=false;
+const me={id:sessionUser.id,name:sessionUser.name,avatar:initialsAvatar(sessionUser.name),isAdmin:sessionUser.role==='admin',canWrite:sessionUser.role!=='viewer',role:sessionUser.role,username:sessionUser.username};
+const userNS={async profiles(ids){const o={};(ids||[]).forEach(id=>{const u=USERS.find(x=>x.id===id);o[id]={id:id,name:u?u.name:'',isMe:id===me.id};});return o;}};
+function signOut(){LS.del(K_SESS);SS.del(K_SESS);location.reload();}
+$('#signout').addEventListener('click',signOut);
+
+/* ---------- Account tab ---------- */
+function msgEl(){return h('div',{class:'msg','aria-live':'polite'});}
+function say(el,text,bad){el.textContent=text;el.style.color=bad?'var(--bad)':'var(--good)';}
+function renderAccount(){
+  const host=$('#accountBody');
+  const u=USERS.find(x=>x.id===me.id)||sessionUser;
+  const nameIn=h('input',{type:'text',id:'acName',value:u.name,maxlength:'40',autocomplete:'name'});
+  const nameMsg=msgEl();
+  const cur=h('input',{type:'password',id:'acCur',autocomplete:'current-password'});
+  const np=h('input',{type:'password',id:'acNew',autocomplete:'new-password'});
+  const cf=h('input',{type:'password',id:'acConf',autocomplete:'new-password'});
+  const pwMsg=msgEl();
+  host.replaceChildren(
+    h('div',{class:'card'},
+      h('div',{class:'acct'},h('img',{src:me.avatar,alt:'',width:'56',height:'56'}),
+        h('div',null,h('h2',{style:'margin:0'},u.name),h('div',{style:'color:var(--muted);font-size:13px'},'@'+u.username+' · '+roleLabel(u.role)))),
+      h('div',{style:'margin-top:14px'},h('button',{class:'btn',type:'button',onclick:signOut},'Sign out'))),
+    h('div',{class:'card'},h('h2',null,'Your name'),
+      h('div',{class:'form'},h('div',null,h('label',{for:'acName'},'Display name'),nameIn),
+        h('div',null,h('button',{class:'btn primary',type:'button',onclick:()=>{
+          const v=nameIn.value.trim();if(!v){say(nameMsg,'Enter a name.',true);return;}
+          u.name=v;saveUsers();me.name=v;me.avatar=initialsAvatar(v);$('#avatar').src=me.avatar;$('#uname').textContent=v;say(nameMsg,'Saved');renderAccount();
+        }},'Save name'))),nameMsg),
+    h('div',{class:'card'},h('h2',null,'Change password'),
+      h('div',{class:'form'},
+        h('div',null,h('label',{for:'acCur'},'Current password'),cur),
+        h('div',null,h('label',{for:'acNew'},'New password'),np),
+        h('div',null,h('label',{for:'acConf'},'Confirm new password'),cf),
+        h('div',null,h('button',{class:'btn primary',type:'button',onclick:async e=>{
+          const b=e.currentTarget;b.disabled=true;
+          try{
+            if((await hashPw(cur.value,u.salt))!==u.hash){say(pwMsg,'Current password is wrong.',true);return;}
+            if(np.value.length<6){say(pwMsg,'New password needs at least 6 characters.',true);return;}
+            if(np.value!==cf.value){say(pwMsg,'The two new passwords don’t match.',true);return;}
+            u.salt=randId()+randId();u.hash=await hashPw(np.value,u.salt);saveUsers();
+            cur.value=np.value=cf.value='';say(pwMsg,'Password changed.');
+          }finally{b.disabled=false;}
+        }},'Change password'))),pwMsg));
+}
+
+/* ---------- Users control panel (admin) ---------- */
+let resetFor=null,delArm=null,pendingImport=null;
+async function exportBackup(btn){
+  const o={app:'daily-expenses',version:1,exported:new Date().toISOString(),users:USERS,days:DATA.days,settings:DATA.settings};
+  try{await dl.save({filename:'daily-expenses-backup-'+todayStr()+'.json',data:JSON.stringify(o,null,1)});}
+  catch(e){btn.textContent='Couldn’t save the file';}
+}
+function renderUsers(){
+  const host=$('#usersBody');
+  if(!me.isAdmin){host.replaceChildren(empty('Admins only','Ask an admin to change users.'));return;}
+  const addMsg=msgEl(),tblMsg=msgEl(),bkMsg=msgEl();
+  const iName=h('input',{type:'text',id:'uName',maxlength:'40',autocomplete:'off'});
+  const iUser=h('input',{type:'text',id:'uUser',maxlength:'24',autocomplete:'off',autocapitalize:'off'});
+  const iPass=h('input',{type:'password',id:'uPass',autocomplete:'new-password'});
+  const iRole=h('select',{id:'uRole',class:'stype',style:'width:100%'},['staff','viewer','admin'].map(r=>h('option',{value:r},roleLabel(r))));
+  const addBtn=h('button',{class:'btn primary',type:'button',onclick:async()=>{
+    const o={name:iName.value,username:iUser.value,password:iPass.value,role:iRole.value};
+    const m=validateNew(o);if(m){say(addMsg,m,true);return;}
+    addBtn.disabled=true;
+    try{USERS.push(await makeUser(o));saveUsers();renderUsers();const mm=$('#uAddMsg');if(mm)say(mm,'Added '+o.name.trim()+'.');}
+    finally{addBtn.disabled=false;}
+  }},'Add user');
+  addMsg.id='uAddMsg';
+
+  const rows=USERS.slice().sort((a,b)=>a.created-b.created).map(u=>{
+    const self=u.id===me.id,last=u.role==='admin'&&u.active&&activeAdmins().length<=1,locked=self||last;
+    const sel=h('select',{class:'stype','aria-label':'Role for '+u.name,disabled:locked?true:null,style:'min-width:110px',onchange:e=>{u.role=e.target.value;saveUsers();renderUsers();}},
+      ['admin','staff','viewer'].map(r=>h('option',{value:r,selected:u.role===r?true:null},roleLabel(r))));
+    const tog=h('button',{class:'btn small',type:'button',disabled:locked?true:null,onclick:()=>{u.active=!u.active;saveUsers();renderUsers();}},u.active?'Turn off':'Turn on');
+    const del=h('button',{class:'btn small danger',type:'button',disabled:locked?true:null});
+    del.textContent=delArm===u.id?'Tap again to delete':'Delete';
+    del.addEventListener('click',()=>{
+      if(delArm!==u.id){delArm=u.id;renderUsers();setTimeout(()=>{if(delArm===u.id){delArm=null;if(state.tab==='users')renderUsers();}},4000);return;}
+      delArm=null;USERS=USERS.filter(x=>x.id!==u.id);saveUsers();renderUsers();
+    });
+    let actions;
+    if(resetFor===u.id){
+      const np=h('input',{type:'password',autocomplete:'new-password','aria-label':'New password for '+u.name,placeholder:'New password'});
+      actions=h('div',{class:'resetrow'},np,
+        h('button',{class:'btn small primary',type:'button',onclick:async()=>{
+          if(np.value.length<6){say(tblMsg,'Password needs at least 6 characters.',true);return;}
+          u.salt=randId()+randId();u.hash=await hashPw(np.value,u.salt);saveUsers();resetFor=null;renderUsers();say($('#uTblMsg'),'Password reset for '+u.name+'.');
+        }},'Save'),
+        h('button',{class:'btn small',type:'button',onclick:()=>{resetFor=null;renderUsers();}},'Cancel'));
+    }else{
+      actions=h('div',{class:'resetrow'},
+        h('button',{class:'btn small',type:'button',onclick:()=>{resetFor=u.id;renderUsers();const i=$('.resetrow input');if(i)i.focus();}},'Reset password'),tog,del);
+    }
+    return h('div',{class:'urow'},
+      h('div',{class:'uline'},
+        h('div',null,h('div',{style:'font-weight:600'},u.name+(self?' (you)':'')),h('div',{style:'color:var(--muted);font-size:12px'},'@'+u.username+' · last sign-in '+(u.lastLogin?new Date(u.lastLogin).toLocaleString(undefined,{day:'numeric',month:'short',hour:'numeric',minute:'2-digit'}):'never'))),
+        h('span',{class:'badge'+(u.active?'':' off')},u.active?'Active':'Off')),
+      h('div',{class:'uline'},sel),
+      actions);
+  });
+  tblMsg.id='uTblMsg';
+
+  const file=h('input',{type:'file',accept:'application/json,.json',id:'bkFile','aria-label':'Backup file'});
+  file.addEventListener('change',async()=>{
+    const f=file.files&&file.files[0];if(!f)return;
+    try{
+      const o=JSON.parse(await f.text());
+      if(o.app!=='daily-expenses'||!Array.isArray(o.users)||typeof o.days!=='object')throw new Error('x');
+      if(!o.users.some(u=>u.role==='admin'&&u.active))throw new Error('x');
+      pendingImport=o;
+    }catch(e){pendingImport=null;renderUsers();say($('#uBkMsg'),'That isn’t a backup from this app.',true);return;}
+    renderUsers();
+  });
+  bkMsg.id='uBkMsg';
+  const importBox=pendingImport?h('div',{class:'banner',style:'margin-top:10px'},
+    'Replace all entries and users with this backup ('+Object.keys(pendingImport.days).length+' days, '+pendingImport.users.length+' users)? This can’t be undone.',
+    h('div',{style:'margin-top:8px;display:flex;gap:8px'},
+      h('button',{class:'btn small danger',type:'button',onclick:()=>{
+        wr(K_DATA,{days:pendingImport.days,settings:pendingImport.settings||{}});wr(K_USERS,pendingImport.users);location.reload();
+      }},'Replace everything'),
+      h('button',{class:'btn small',type:'button',onclick:()=>{pendingImport=null;renderUsers();}},'Cancel'))):null;
+
+  host.replaceChildren(
+    h('div',{class:'banner'},'Accounts and entries are saved in this browser, on this device. Use the backup below to keep a copy or move to another device.'),
+    h('div',{class:'card'},h('h2',null,'Add a user'),
+      h('div',{class:'form'},
+        h('div',null,h('label',{for:'uName'},'Name'),iName),
+        h('div',null,h('label',{for:'uUser'},'Username'),iUser),
+        h('div',null,h('label',{for:'uPass'},'Password'),iPass),
+        h('div',null,h('label',{for:'uRole'},'Role'),iRole),
+        h('div',null,addBtn)),
+      h('div',{style:'margin-top:8px'},addMsg),
+      h('p',{style:'color:var(--muted);font-size:13px;margin:8px 0 0'},'Admin: everything, including past days and users. Staff: today’s entry and all dashboards. View only: dashboards and entries, no changes.')),
+    h('div',{class:'card'},
+      h('div',{class:'chead'},h('div',null,h('h2',null,'People'),h('p',null,USERS.length+' accounts'))),
+      h('div',null,rows),
+      h('div',{style:'margin-top:8px'},tblMsg),
+      h('p',{style:'color:var(--muted);font-size:12px;margin:6px 0 0'},'Role changes apply the next time that person signs in. You can’t change, turn off or delete yourself or the last active admin.')),
+    h('div',{class:'card'},h('h2',null,'Backup'),
+      h('p',{style:'color:var(--muted);font-size:13px;margin:0 0 10px'},'The backup file holds every entry and all accounts (passwords are scrambled). Keep it private.'),
+      h('div',{style:'display:flex;gap:10px;flex-wrap:wrap;align-items:center'},
+        h('button',{class:'btn',type:'button',onclick:e=>exportBackup(e.currentTarget)},'Download backup'),
+        h('label',{for:'bkFile',style:'font-size:13px;color:var(--muted)'},'Restore from a backup:'),file),
+      importBox,h('div',{style:'margin-top:8px'},bkMsg)));
+}
+
+/* ---------- state ---------- */
+const now0=new Date();
+const state={
+  days:new Map(),loaded:false,tab:'entry',
+  entryDate:todayStr(),dailyDate:todayStr(),
+  mYear:now0.getFullYear(),mMonth:now0.getMonth(),year:now0.getFullYear(),
+  today:todayStr()
+};
+const TABS=['entry','daily','monthly','yearly','admin','users','account'];
+
+/* ---------- ledger maths (from the sketch) ---------- */
+function compute(d){
+  const exps=Object.keys(d.expenses||{}).map(id=>{
+    const e=d.expenses[id]||{};
+    return {id:id,name:e.name||'',amount:(e.amount==null||e.amount==='')?null:Number(e.amount),t:e.t||0};
+  }).sort((a,b)=>a.t-b.t||(a.id<b.id?-1:1));
+  const totalExp=exps.reduce((s,e)=>s+(e.amount||0),0);
+  const sale=(d.endCash!=null&&d.startCash!=null)?d.endCash+totalExp-d.startCash:null;   // End cash + Total expenses − Start cash
+  const next=d.endCash!=null?d.endCash-(d.cashInHand||0):null;                              // End cash − Cash in hand
+  return {exps:exps,totalExp:totalExp,sale:sale,next:next};
+}
+function prevDate(date){
+  let p=null;const ks=Array.from(state.days.keys()).sort();
+  for(const k of ks){ if(k<date)p=k; else break; }
+  return p;
+}
+function carryFrom(d){return d.endCash!=null?d.endCash-(d.cashInHand||0):(d.startCash||0);}
+function carryStart(date){const p=prevDate(date);return p?carryFrom(state.days.get(p)):0;}
+function dayStats(date){
+  const d=state.days.get(date); if(!d)return null;
+  const c=compute(d); return Object.assign({date:date,d:d},c);
+}
+function aggregate(dates){
+  let sales=0,exp=0,expClosed=0,closed=0,count=0,best=null;const comp=new Map();
+  for(const dt of dates){
+    const s=dayStats(dt); if(!s)continue; count++; exp+=s.totalExp;
+    if(s.sale!=null){sales+=s.sale;expClosed+=s.totalExp;closed++;if(!best||s.sale>best.sale)best={date:dt,sale:s.sale};}
+    for(const e of s.exps){
+      const amt=e.amount||0; if(amt<=0)continue;
+      const nm=e.name.trim()||'Unnamed'; const k=nm.toLowerCase();
+      const cur=comp.get(k)||{name:nm,total:0}; cur.total+=amt; comp.set(k,cur);
+    }
+  }
+  return {sales:sales,exp:exp,expClosed:expClosed,closed:closed,count:count,best:best,
+    comp:Array.from(comp.values()).sort((a,b)=>b.total-a.total)};
+}
+function topRows(comp,n){
+  const rows=comp.slice(0,n).map(c=>({label:c.name,value:c.total}));
+  const rest=comp.slice(n); if(rest.length)rows.push({label:'Other ('+rest.length+')',value:rest.reduce((s,c)=>s+c.total,0)});
+  return rows;
+}
+
+/* ---------- saving (debounced, one write at a time) ---------- */
+let pending=null,pendingDate=null,flushing=false,saveTimer=null,saveStatus='';
+function setStatus(s){
+  saveStatus=s; const el=$('#status'); if(!el)return;
+  el.replaceChildren();
+  if(s==='saving')el.textContent='Saving…';
+  else if(s==='saved')el.textContent='All changes saved';
+  else if(s==='error'){el.append('Couldn’t save. ',h('button',{class:'btn small',type:'button',onclick:()=>flushNow()},'Try again'));}
+}
+function newPending(date){pending={fields:{},exp:{},del:new Set(),src:{},sdel:new Set()};pendingDate=date;}
+function entryDate(){return me.isAdmin?state.entryDate:todayStr();}
+function canEditDate(date){return me.canWrite&&!!db&&(me.isAdmin||date===todayStr());}
+/* start cash = sum of its sources: carried over, from home, or from an individual */
+const SRC_LABEL={carry:'Carried over',home:'From home',person:'Individual'};
+function defaultDay(date){
+  const c=carryStart(date),src={};
+  if(c>0)src.carry={type:'carry',name:'',amount:c,t:1};
+  return {date:date,startCash:c>0?c:0,startSources:src,endCash:null,cashInHand:null,expenses:{}};
+}
+function srcTotal(src){return Object.keys(src||{}).reduce((s,k)=>s+(Number(src[k]&&src[k].amount)||0),0);}
+function srcSum(d,type){return Object.keys(d.startSources||{}).reduce((s,k)=>{const r=d.startSources[k];return s+(r&&r.type===type?(Number(r.amount)||0):0);},0);}
+function srcBreak(d){
+  const p=[];
+  [['carry','Carried'],['home','Home'],['person','Individual']].forEach(x=>{const t=srcSum(d,x[0]);if(t)p.push(x[1]+' '+money(t));});
+  return p.join(' · ');
+}
+function viewOf(date){
+  const remote=state.days.get(date);
+  const v=remote?clone(remote):defaultDay(date);
+  if(!v.expenses)v.expenses={};
+  if(!v.startSources){v.startSources={};if(v.startCash>0)v.startSources.carry={type:'carry',name:'',amount:v.startCash,t:1};}
+  if(pending&&pendingDate===date){
+    Object.assign(v,pending.fields);
+    pending.del.forEach(id=>{delete v.expenses[id];});
+    Object.keys(pending.exp).forEach(id=>{v.expenses[id]=pending.exp[id];});
+    pending.sdel.forEach(id=>{delete v.startSources[id];});
+    Object.keys(pending.src).forEach(id=>{v.startSources[id]=pending.src[id];});
+  }
+  v.startCash=srcTotal(v.startSources);
+  return v;
+}
+function ensurePending(date){if(!pending||pendingDate!==date){ if(pending&&pendingDate!==date){flushNow();} newPending(date);} }
+function schedule(){setStatus('saving');clearTimeout(saveTimer);saveTimer=setTimeout(flushNow,700);}
+function setField(name,val){const d=entryDate();ensurePending(d);pending.fields[name]=val;schedule();}
+function setExp(id,row){const d=entryDate();ensurePending(d);pending.del.delete(id);pending.exp[id]=row;schedule();}
+function delExp(id){const d=entryDate();ensurePending(d);delete pending.exp[id];pending.del.add(id);schedule();}
+function setSrc(id,row){const d=entryDate();ensurePending(d);pending.sdel.delete(id);pending.src[id]=row;schedule();}
+function delSrc(id){const d=entryDate();ensurePending(d);delete pending.src[id];pending.sdel.add(id);schedule();}
+async function flushNow(){
+  clearTimeout(saveTimer);
+  if(flushing||!pending||!db)return;
+  flushing=true;
+  const date=pendingDate,p=pending;pending=null;
+  const meta={updatedBy:me.id,updatedAt:Date.now()};
+  async function fullSet(){
+    const remote=state.days.get(date);
+    const base=remote?clone(remote):defaultDay(date);
+    if(!base.expenses)base.expenses={};
+    if(!base.startSources)base.startSources={};
+    Object.assign(base,p.fields);
+    p.del.forEach(id=>{delete base.expenses[id];});
+    Object.keys(p.exp).forEach(id=>{base.expenses[id]=p.exp[id];});
+    p.sdel.forEach(id=>{delete base.startSources[id];});
+    Object.keys(p.src).forEach(id=>{base.startSources[id]=p.src[id];});
+    base.startCash=srcTotal(base.startSources);
+    Object.assign(base,meta);
+    await db.doc('days/'+date).set(base);
+  }
+  try{
+    const remote=state.days.get(date);
+    if(p.del.size||p.sdel.size||!remote){ await fullSet(); }
+    else{
+      const patch=Object.assign({},p.fields,meta);
+      if(Object.keys(p.exp).length)patch.expenses=p.exp;
+      if(Object.keys(p.src).length){
+        patch.startSources=p.src;
+        const ss=clone(remote.startSources||{});Object.assign(ss,p.src);
+        patch.startCash=srcTotal(ss);
+      }
+      try{ await db.doc('days/'+date).update(patch); }
+      catch(e){ if(e&&e.code==='invalid_argument')await fullSet(); else throw e; }
+    }
+    setStatus(pending?'saving':'saved');
+  }catch(e){
+    // keep the edits so "Try again" can resend them
+    if(!pending){pending=p;pendingDate=date;}
+    else{ Object.assign(pending.fields,p.fields); Object.assign(pending.exp,p.exp); p.del.forEach(i=>pending.del.add(i)); Object.assign(pending.src,p.src); p.sdel.forEach(i=>pending.sdel.add(i)); }
+    setStatus('error');
+  }finally{
+    flushing=false;
+    if(pending&&saveStatus!=='error')schedule();
+  }
+}
+document.addEventListener('visibilitychange',()=>{if(document.hidden)flushNow();});
+window.addEventListener('pagehide',()=>{flushNow();});
+
+/* ---------- automatic new day ---------- */
+let ensuring=false;const ensureFailed=new Set();
+async function ensureToday(){
+  if(ensuring||!state.loaded||!me.canWrite||!db)return;
+  const t=todayStr(); if(state.days.has(t)||ensureFailed.has(t))return;
+  ensuring=true;
+  try{
+    const ref=db.doc('days/'+t); const s=await ref.get();
+    if(!s.exists){
+      await ref.set(Object.assign(defaultDay(t),{createdBy:me.id,updatedBy:me.id,updatedAt:Date.now()}));
+    }
+  }catch(e){ensureFailed.add(t);}
+  finally{ensuring=false;}
+}
+setInterval(()=>{
+  const t=todayStr();
+  if(t!==state.today){
+    state.today=t;
+    if(!me.isAdmin||state.entryDate<t&&state.tab==='entry'&&!pending)state.entryDate=t;
+    ensureToday(); renderAll();
+  }
+},30000);
+
+/* ---------- tooltip ---------- */
+const tip=$('#tip');
+function showTip(cx,cy,title,rows){
+  tip.replaceChildren(h('div',{class:'t'},title));
+  rows.forEach(r=>{
+    tip.append(h('div',{class:'r'},
+      h('span',null,r.color?h('i',{class:'k',style:'background:'+r.color}):null,r.name),
+      h('b',null,r.value)));
+  });
+  tip.hidden=false;
+  const w=tip.offsetWidth,hh=tip.offsetHeight;
+  let x=cx+14,y=cy-hh-10;
+  if(x+w>window.innerWidth-8)x=cx-w-14;
+  if(x<8)x=8; if(y<8)y=cy+16;
+  tip.style.left=x+'px';tip.style.top=y+'px';
+}
+function hideTip(){tip.hidden=true;}
+
+/* ---------- chart primitives (plain SVG, theme tokens) ---------- */
+function nice(max){
+  if(!(max>0))return {max:4,ticks:[0,1,2,3,4]};
+  const raw=max/4,mag=Math.pow(10,Math.floor(Math.log10(raw))),n=raw/mag;
+  const step=(n<=1?1:n<=2?2:n<=5?5:10)*mag;
+  const top=Math.ceil(max/step)*step,ticks=[];
+  for(let v=0;v<=top+step/1000;v+=step)ticks.push(v);
+  return {max:top,ticks:ticks};
+}
+function plotBase(host,o,H,m){
+  const W=Math.max(260,Math.floor(host.clientWidth));
+  const iw=W-m.l-m.r,ih=H-m.t-m.b;
+  const all=o.series.flatMap(s=>s.values.filter(v=>v!=null));
+  const sc=nice(Math.max(0,...all));
+  const svg=sv('svg',{viewBox:'0 0 '+W+' '+H,width:'100%',height:H,role:'img','aria-label':o.aria,tabindex:0,class:'chart'});
+  sc.ticks.forEach(t=>{
+    const y=m.t+ih-(t/sc.max)*ih;
+    svg.append(sv('line',{x1:m.l,x2:W-m.r,y1:y,y2:y,stroke:t===0?'var(--axis)':'var(--grid)','stroke-width':1}));
+    svg.append(sv('text',{x:m.l-6,y:y+4,'text-anchor':'end'},compact(t)));
+  });
+  return {W:W,iw:iw,ih:ih,sc:sc,svg:svg};
+}
+function xLabels(svg,o,m,band,H){
+  const n=o.cats.length,step=Math.max(1,Math.ceil(n/Math.floor((band*n)/ (o.labelW||30))));
+  o.cats.forEach((c,i)=>{
+    if(i%step!==0&&i!==n-1)return;
+    if(i===n-1&&i%step!==0&&(n-1-Math.floor((n-1)/step)*step)<step*0.6)return;
+    svg.append(sv('text',{x:m.l+band*i+band/2,y:H-8,'text-anchor':'middle'},c.label));
+  });
+}
+function wireHover(svg,o,m,W,band,onShow,onHide){
+  let idx=-1;
+  function at(clientX){
+    const r=svg.getBoundingClientRect(); const x=(clientX-r.left)*(W/r.width);
+    const i=Math.floor((x-m.l)/band); return (i>=0&&i<o.cats.length)?i:-1;
+  }
+  function go(i,cx,cy){
+    if(i<0){idx=-1;onHide();hideTip();return;}
+    idx=i;onShow(i);
+    const rows=o.series.filter(s=>s.values[i]!=null).map(s=>({name:s.name,color:s.color,value:o.fmtVal(s.values[i])}));
+    showTip(cx,cy,o.cats[i].title,rows.length?rows:[{name:'No entry',value:'—'}]);
+  }
+  svg.addEventListener('pointermove',e=>go(at(e.clientX),e.clientX,e.clientY));
+  svg.addEventListener('pointerdown',e=>go(at(e.clientX),e.clientX,e.clientY));
+  svg.addEventListener('pointerleave',()=>go(-1));
+  svg.addEventListener('blur',()=>go(-1));
+  svg.addEventListener('keydown',e=>{
+    if(e.key!=='ArrowLeft'&&e.key!=='ArrowRight')return;
+    e.preventDefault();
+    const n=o.cats.length;let i=idx<0?(e.key==='ArrowRight'?0:n-1):idx+(e.key==='ArrowRight'?1:-1);
+    i=Math.max(0,Math.min(n-1,i));
+    const r=svg.getBoundingClientRect();
+    go(i,r.left+(m.l+band*i+band/2)*(r.width/W),r.top+40);
+  });
+}
+function drawBars(host,o){
+  const H=o.height||230,m={l:40,r:6,t:10,b:26};
+  const b=plotBase(host,o,H,m),svg=b.svg,n=o.cats.length,band=b.iw/n;
+  const hi=sv('rect',{y:m.t,height:b.ih,fill:'var(--hover)',visibility:'hidden'});svg.append(hi);
+  const gw=Math.min(band*0.78,60),ns=o.series.length,gap=2,bw=(gw-gap*(ns-1))/ns,base=m.t+b.ih;
+  o.cats.forEach((c,i)=>{
+    const x0=m.l+band*i+(band-gw)/2;
+    o.series.forEach((s,k)=>{
+      const v=s.values[i]; if(v==null||v<=0)return;
+      const bh=Math.max(2,v/b.sc.max*b.ih),x=x0+k*(bw+gap),y=base-bh,r=Math.min(4,bw/2,bh);
+      svg.append(sv('path',{d:'M'+x+','+base+' L'+x+','+(y+r)+' Q'+x+','+y+' '+(x+r)+','+y+' L'+(x+bw-r)+','+y+' Q'+(x+bw)+','+y+' '+(x+bw)+','+(y+r)+' L'+(x+bw)+','+base+' Z',fill:s.color}));
+    });
+  });
+  xLabels(svg,o,m,band,H);
+  wireHover(svg,o,m,b.W,band,i=>{hi.setAttribute('x',m.l+band*i);hi.setAttribute('width',band);hi.setAttribute('visibility','visible');},()=>hi.setAttribute('visibility','hidden'));
+  host.replaceChildren(svg);
+}
+function drawLines(host,o){
+  const H=o.height||230,m={l:40,r:10,t:10,b:26};
+  const b=plotBase(host,o,H,m),svg=b.svg,n=o.cats.length,band=b.iw/n;
+  const X=i=>m.l+band*i+band/2,Y=v=>m.t+b.ih-(Math.max(0,v)/b.sc.max)*b.ih;
+  const cross=sv('line',{y1:m.t,y2:m.t+b.ih,stroke:'var(--axis)','stroke-width':1,visibility:'hidden'});svg.append(cross);
+  const dots=[];
+  o.series.forEach(s=>{
+    let d='',pen=false;
+    s.values.forEach((v,i)=>{ if(v==null){pen=false;return;} d+=(pen?'L':'M')+X(i).toFixed(1)+','+Y(v).toFixed(1)+' '; pen=true; });
+    if(d)svg.append(sv('path',{d:d,fill:'none',stroke:s.color,'stroke-width':2,'stroke-linejoin':'round','stroke-linecap':'round'}));
+    let last=-1;s.values.forEach((v,i)=>{if(v!=null)last=i;});
+    if(last>=0)svg.append(sv('circle',{cx:X(last),cy:Y(s.values[last]),r:3.5,fill:s.color,stroke:'var(--surface)','stroke-width':2}));
+    const dot=sv('circle',{r:4,fill:s.color,stroke:'var(--surface)','stroke-width':2,visibility:'hidden'});svg.append(dot);dots.push(dot);
+  });
+  xLabels(svg,o,m,band,H);
+  wireHover(svg,o,m,b.W,band,i=>{
+    cross.setAttribute('x1',X(i));cross.setAttribute('x2',X(i));cross.setAttribute('visibility','visible');
+    o.series.forEach((s,k)=>{const v=s.values[i];const d=dots[k];if(v==null){d.setAttribute('visibility','hidden');}else{d.setAttribute('cx',X(i));d.setAttribute('cy',Y(v));d.setAttribute('visibility','visible');}});
+  },()=>{cross.setAttribute('visibility','hidden');dots.forEach(d=>d.setAttribute('visibility','hidden'));});
+  host.replaceChildren(svg);
+}
+function drawHBars(host,o){
+  const rowH=32,H=o.rows.length*rowH+8,W=Math.max(260,Math.floor(host.clientWidth));
+  const labelW=Math.max(84,Math.min(150,W*0.36)),valueW=70,area=W-labelW-8-valueW;
+  const max=Math.max(...o.rows.map(r=>r.value)),total=o.rows.reduce((s,r)=>s+r.value,0);
+  const svg=sv('svg',{viewBox:'0 0 '+W+' '+H,width:'100%',height:H,role:'img','aria-label':o.aria,class:'chart'});
+  const maxCh=Math.floor(labelW/6.6);
+  o.rows.forEach((r,i)=>{
+    const y=4+i*rowH,cy=y+rowH/2;
+    const hl=sv('rect',{x:0,y:y,width:W,height:rowH,fill:'var(--hover)',visibility:'hidden'});svg.append(hl);
+    const t=r.label.length>maxCh?r.label.slice(0,maxCh-1)+'…':r.label;
+    svg.append(sv('text',{x:0,y:cy+4,class:'lbl'},t));
+    const w=Math.max(3,r.value/max*area),x=labelW+8,rr=Math.min(4,w);
+    svg.append(sv('path',{d:'M'+x+','+(cy-6)+' L'+(x+w-rr)+','+(cy-6)+' Q'+(x+w)+','+(cy-6)+' '+(x+w)+','+(cy-6+rr)+' L'+(x+w)+','+(cy+6-rr)+' Q'+(x+w)+','+(cy+6)+' '+(x+w-rr)+','+(cy+6)+' L'+x+','+(cy+6)+' Z',fill:o.color}));
+    svg.append(sv('text',{x:x+w+6,y:cy+4,class:'val'},fmt(r.value)));
+    const hit=sv('rect',{x:0,y:y,width:W,height:rowH,fill:'transparent'});
+    const show=e=>{hl.setAttribute('visibility','visible');showTip(e.clientX,e.clientY,r.label,[{name:'Given',value:money(r.value)},{name:'Share',value:total?Math.round(r.value/total*100)+'%':'—'}]);};
+    hit.addEventListener('pointermove',show);hit.addEventListener('pointerdown',show);
+    hit.addEventListener('pointerleave',()=>{hl.setAttribute('visibility','hidden');hideTip();});
+    svg.append(hit);
+  });
+  host.replaceChildren(svg);
+}
+
+/* ---------- dashboard building blocks ---------- */
+const viewMode=new Map();
+const observers=[];
+function clearObservers(){observers.forEach(o=>o.disconnect());observers.length=0;}
+function tableEl(t){
+  return h('div',{class:'tblwrap'},h('table',null,
+    h('thead',null,h('tr',null,t.head.map(x=>h('th',null,x)))),
+    h('tbody',null,t.rows.map(r=>h('tr',null,r.map((c,i)=>h('td',{class:i?'num':''},c)))))));
+}
+function legend(items,kind){
+  return h('div',{class:'legend'},items.map(i=>h('span',null,h('i',{class:'sw'+(kind==='line'?' line':''),style:'background:'+i.color}),i.name)));
+}
+function chartCard(c){
+  const id=c.id;
+  const body=h('div',null);
+  const seg=h('div',{class:'seg',role:'group','aria-label':'View'});
+  const bChart=h('button',{type:'button'},'Chart'),bTable=h('button',{type:'button'},'Table');
+  seg.append(bChart,bTable);
+  function paint(){
+    const mode=viewMode.get(id)||'chart';
+    bChart.setAttribute('aria-pressed',mode==='chart'?'true':'false');
+    bTable.setAttribute('aria-pressed',mode==='table'?'true':'false');
+    body.replaceChildren();
+    if(mode==='table'){body.append(tableEl(c.table));return;}
+    if(c.legend)body.append(c.legend);
+    const host=h('div',{class:'plot'});body.append(host);
+    let lastW=0;
+    const draw=()=>{const w=Math.floor(host.clientWidth);if(w<=0||w===lastW)return;lastW=w;hideTip();c.draw(host);};
+    if(window.ResizeObserver){const ro=new ResizeObserver(draw);ro.observe(host);observers.push(ro);}
+    requestAnimationFrame(draw);
+  }
+  bChart.addEventListener('click',()=>{viewMode.set(id,'chart');paint();});
+  bTable.addEventListener('click',()=>{viewMode.set(id,'table');paint();});
+  paint();
+  return h('div',{class:'card'},
+    h('div',{class:'chead'},h('div',null,h('h3',null,c.title),c.sub?h('p',null,c.sub):null),seg),body);
+}
+function kpi(label,value,sub){return h('div',{class:'kpi'},h('div',{class:'eyebrow'},label),h('div',{class:'v'},value),sub?h('div',{class:'s'},sub):null);}
+function empty(title,text){return h('div',{class:'empty'},h('strong',null,title),text);}
+const SALES_C='var(--sales)',EXP_C='var(--exp)';
+const pairLegend=()=>[{name:'Total sale',color:SALES_C},{name:'Total expenses',color:EXP_C}];
+
+/* ---------- tab renderers ---------- */
+function renderDaily(){
+  const date=state.dailyDate;
+  $('#dDate').value=date; $('#dDate').max=todayStr();
+  const host=$('#dailyBody');clearObservers();host.replaceChildren();
+  if(!state.loaded){host.append(empty('Loading the ledger…',''));return;}
+  const s=dayStats(date);
+  const agg=aggregate([date]);
+  const cats=[];for(let i=13;i>=0;i--){const d=addDays(date,-i);cats.push({date:d,label:String(parseD(d).getDate()),title:fmtLong(d)});}
+  const st=cats.map(c=>dayStats(c.date));
+  if(!s&&st.every(x=>!x)){host.append(empty('No entries yet','Fill in today’s entry and this dashboard will start drawing.'));return;}
+  if(s){
+    host.append(h('div',{class:'kpis'},
+      kpi('Total sale',s.sale!=null?money(s.sale):'Open',s.sale!=null?'End cash + expenses − start':'Add end cash to close the day'),
+      kpi('Total expenses',money(s.totalExp),s.exps.filter(e=>(e.amount||0)>0).length+' payments'),
+      kpi('Start cash',money(s.d.startCash),srcBreak(s.d)),
+      kpi('End cash',s.d.endCash!=null?money(s.d.endCash):'—'),
+      kpi('Cash in hand',s.d.cashInHand!=null?money(s.d.cashInHand):'—'),
+      kpi('Next day start',s.next!=null?money(s.next):'—','End cash − cash in hand')));
+  }else{
+    host.append(h('div',{class:'banner'},'No entry for '+fmtLong(date)+'.'));
+  }
+  if(agg.comp.length){
+    const rows=topRows(agg.comp,8);
+    host.append(chartCard({id:'d-comp',title:'Expenses by company',sub:fmtLong(date),
+      draw:hst=>drawHBars(hst,{rows:rows,color:EXP_C,aria:'Expenses by company for '+fmtLong(date)}),
+      table:{head:['Company','Given amount'],rows:rows.map(r=>[r.label,fmt(r.value)])}}));
+  }
+  host.append(chartCard({id:'d-trend',title:'Last 14 days',sub:'Sales and expenses per day',
+    legend:legend(pairLegend()),
+    draw:hst=>drawBars(hst,{cats:cats,aria:'Sales and expenses for the 14 days ending '+fmtLong(date),fmtVal:money,
+      series:[{name:'Total sale',color:SALES_C,values:st.map(x=>x&&x.sale!=null?x.sale:null)},
+              {name:'Total expenses',color:EXP_C,values:st.map(x=>x?x.totalExp:null)}]}),
+    table:{head:['Date','Total sale','Expenses'],rows:cats.map((c,i)=>[fmtShort(c.date),st[i]&&st[i].sale!=null?fmt(st[i].sale):'—',st[i]?fmt(st[i].totalExp):'—'])}}));
+}
+function renderMonthly(){
+  const y=state.mYear,mo=state.mMonth;
+  $('#mYear').value=String(y);$('#mMonth').value=String(mo);
+  const host=$('#monthlyBody');clearObservers();host.replaceChildren();
+  if(!state.loaded){host.append(empty('Loading the ledger…',''));return;}
+  const dim=new Date(y,mo+1,0).getDate();
+  const dates=Array.from({length:dim},(_,i)=>y+'-'+pad(mo+1)+'-'+pad(i+1));
+  const st=dates.map(dayStats),agg=aggregate(dates);
+  if(!agg.count){host.append(empty('No entries in '+MONTHS[mo]+' '+y,'Pick another month, or add entries from the Entry tab.'));return;}
+  const ratio=agg.sales>0?Math.round(agg.expClosed/agg.sales*100)+'%':'—';
+  host.append(h('div',{class:'kpis'},
+    kpi('Total sales',money(agg.sales),agg.closed+' closed days'),
+    kpi('Total expenses',money(agg.exp),agg.count+' days with entries'),
+    kpi('Expenses vs sales',ratio,'On closed days'),
+    kpi('Average daily sale',agg.closed?money(agg.sales/agg.closed):'—'),
+    kpi('Best day',agg.best?money(agg.best.sale):'—',agg.best?fmtShort(agg.best.date):'')));
+  const cats=dates.map(d=>({date:d,label:String(parseD(d).getDate()),title:fmtLong(d)}));
+  host.append(chartCard({id:'m-line',title:'Day by day',sub:MONTHS[mo]+' '+y,legend:legend(pairLegend(),'line'),
+    draw:hst=>drawLines(hst,{cats:cats,aria:'Daily sales and expenses for '+MONTHS[mo]+' '+y,fmtVal:money,labelW:26,
+      series:[{name:'Total sale',color:SALES_C,values:st.map(x=>x&&x.sale!=null?x.sale:null)},
+              {name:'Total expenses',color:EXP_C,values:st.map(x=>x?x.totalExp:null)}]}),
+    table:{head:['Date','Total sale','Expenses','Cash in hand'],rows:dates.map((d,i)=>st[i]?[fmtShort(d),st[i].sale!=null?fmt(st[i].sale):'—',fmt(st[i].totalExp),st[i].d.cashInHand!=null?fmt(st[i].d.cashInHand):'—']:null).filter(Boolean)}}));
+  if(agg.comp.length){
+    const rows=topRows(agg.comp,8);
+    host.append(chartCard({id:'m-comp',title:'Expenses by company',sub:MONTHS[mo]+' '+y,
+      draw:hst=>drawHBars(hst,{rows:rows,color:EXP_C,aria:'Expenses by company for '+MONTHS[mo]+' '+y}),
+      table:{head:['Company','Given amount'],rows:rows.map(r=>[r.label,fmt(r.value)])}}));
+  }
+}
+function renderYearly(){
+  const y=state.year;
+  $('#yYear').value=String(y);
+  const host=$('#yearlyBody');clearObservers();host.replaceChildren();
+  if(!state.loaded){host.append(empty('Loading the ledger…',''));return;}
+  const per=Array.from({length:12},(_,m)=>{
+    const dim=new Date(y,m+1,0).getDate();
+    return aggregate(Array.from({length:dim},(_,i)=>y+'-'+pad(m+1)+'-'+pad(i+1)));
+  });
+  const allDates=[];for(let m=0;m<12;m++){const dim=new Date(y,m+1,0).getDate();for(let i=1;i<=dim;i++)allDates.push(y+'-'+pad(m+1)+'-'+pad(i));}
+  const agg=aggregate(allDates);
+  if(!agg.count){host.append(empty('No entries in '+y,'Pick another year, or add entries from the Entry tab.'));return;}
+  let bestM=-1;per.forEach((p,i)=>{if(p.closed&&(bestM<0||p.sales>per[bestM].sales))bestM=i;});
+  const ratio=agg.sales>0?Math.round(agg.expClosed/agg.sales*100)+'%':'—';
+  host.append(h('div',{class:'kpis'},
+    kpi('Total sales',money(agg.sales),agg.closed+' closed days'),
+    kpi('Total expenses',money(agg.exp)),
+    kpi('Expenses vs sales',ratio,'On closed days'),
+    kpi('Best month',bestM>=0?MONTHS[bestM]:'—',bestM>=0?money(per[bestM].sales):'')));
+  const cats=MONTHS_S.map((l,i)=>({label:l,title:MONTHS[i]+' '+y}));
+  host.append(chartCard({id:'y-bars',title:'Month by month',sub:String(y),legend:legend(pairLegend()),
+    draw:hst=>drawBars(hst,{cats:cats,aria:'Monthly sales and expenses for '+y,fmtVal:money,labelW:30,
+      series:[{name:'Total sale',color:SALES_C,values:per.map(p=>p.count?p.sales:null)},
+              {name:'Total expenses',color:EXP_C,values:per.map(p=>p.count?p.exp:null)}]}),
+    table:{head:['Month','Total sale','Expenses','Exp. vs sales','Days'],rows:per.map((p,i)=>p.count?[MONTHS[i],fmt(p.sales),fmt(p.exp),p.sales>0?Math.round(p.expClosed/p.sales*100)+'%':'—',String(p.count)]:null).filter(Boolean)}}));
+  if(agg.comp.length){
+    const rows=topRows(agg.comp,8);
+    host.append(chartCard({id:'y-comp',title:'Expenses by company',sub:String(y),
+      draw:hst=>drawHBars(hst,{rows:rows,color:EXP_C,aria:'Expenses by company for '+y}),
+      table:{head:['Company','Given amount'],rows:rows.map(r=>[r.label,fmt(r.value)])}}));
+  }
+}
+
+/* ---------- entry form ---------- */
+function makeRow(id){
+  const nm=h('input',{class:'nm',placeholder:'Company name','aria-label':'Company name',autocomplete:'off',id:'n-'+id});
+  const am=h('input',{class:'am',inputmode:'decimal',placeholder:'0','aria-label':'Given amount',autocomplete:'off',id:'a-'+id});
+  const row=h('div',{class:'exprow','data-id':id},
+    h('span',{class:'no'}),nm,h('div',{class:'field'},h('span',{class:'cur'},settings.currency),am),
+    h('button',{class:'x',type:'button','aria-label':'Remove expense'},'×'));
+  function push(){
+    const cur=viewOf(entryDate()).expenses[id]||{};
+    setExp(id,{name:nm.value,amount:num(am.value),t:cur.t||Date.now()});
+    renderTotals();
+  }
+  nm.addEventListener('input',push);
+  am.addEventListener('input',()=>{am.value=am.value.replace(/[^0-9.\-]/g,'');push();});
+  nm.addEventListener('blur',flushNow);am.addEventListener('blur',flushNow);
+  $('.x',row).addEventListener('click',()=>{delExp(id);renderEntry();});
+  return row;
+}
+function makeSrcRow(id){
+  const ty=h('select',{class:'stype','aria-label':'Source of start cash',id:'st-'+id},
+    Object.keys(SRC_LABEL).map(k=>h('option',{value:k},SRC_LABEL[k])));
+  const nm=h('input',{class:'nm',placeholder:'Person’s name','aria-label':'Individual’s name',autocomplete:'off',id:'sn-'+id});
+  const am=h('input',{class:'am',inputmode:'decimal',placeholder:'0','aria-label':'Start cash amount',autocomplete:'off',id:'sa-'+id});
+  const row=h('div',{class:'exprow srow','data-id':id},
+    h('span',{class:'no'}),h('div',{class:'srcmid'},ty,nm),h('div',{class:'field'},h('span',{class:'cur'},settings.currency),am),
+    h('button',{class:'x',type:'button','aria-label':'Remove start cash'},'×'));
+  function push(){
+    const cur=viewOf(entryDate()).startSources[id]||{};
+    nm.hidden=ty.value!=='person';
+    setSrc(id,{type:ty.value,name:ty.value==='person'?nm.value:'',amount:num(am.value),t:cur.t||Date.now()});
+    renderTotals();
+  }
+  ty.addEventListener('change',()=>{push();flushNow();if(ty.value==='person')nm.focus();});
+  nm.addEventListener('input',push);
+  am.addEventListener('input',()=>{am.value=am.value.replace(/[^0-9.\-]/g,'');push();});
+  nm.addEventListener('blur',flushNow);am.addEventListener('blur',flushNow);
+  $('.x',row).addEventListener('click',()=>{delSrc(id);renderEntry();});
+  return row;
+}
+function renderTotals(){
+  const d=entryDate(),v=viewOf(d),c=compute(v);
+  $('#startTot').textContent=money(v.startCash);
+  $('#totExp').textContent=money(c.totalExp);
+  $('#sale').textContent=c.sale!=null?money(c.sale):'—';
+  $('#next').textContent=c.next!=null?money(c.next):'—';
+}
+function renderEntry(){
+  const d=entryDate(),v=viewOf(d),c=compute(v),editable=canEditDate(d);
+  $('#dateText').textContent=fmtLong(d);
+  const isToday=d===todayStr();
+  $('#dateAuto').textContent=isToday?'Automatic':'Past entry';
+  $('#adminDate').hidden=!me.isAdmin; $('#dateAuto').hidden=me.isAdmin&&!isToday?false:me.isAdmin;
+  $('#dateInput').value=d;$('#dateInput').max=todayStr();
+  $$('.cur',$('#view-entry')).forEach(e=>{e.textContent=settings.currency;});
+  [['end','endCash'],['hand','cashInHand']].forEach(p=>{
+    const el=$('#'+p[0]);el.disabled=!editable;
+    if(document.activeElement!==el)el.value=v[p[1]]==null?'':String(v[p[1]]);
+  });
+  // start cash sources (keyed rows, so typing never loses focus)
+  const shost=$('#srows');
+  const sexisting=new Map($$('.srow',shost).map(r=>[r.dataset.id,r]));
+  const srcs=Object.keys(v.startSources).map(id=>Object.assign({id:id},v.startSources[id])).sort((a,b)=>(a.t||0)-(b.t||0)||(a.id<b.id?-1:1));
+  srcs.forEach((s,i)=>{
+    let r=sexisting.get(s.id);if(!r)r=makeSrcRow(s.id);sexisting.delete(s.id);
+    if(shost.children[i]!==r)shost.insertBefore(r,shost.children[i]||null);
+    $('.no',r).textContent=(i+1)+'.';
+    const ty=$('.stype',r),nm=$('.nm',r),am=$('.am',r);
+    if(document.activeElement!==ty)ty.value=s.type||'home';
+    if(document.activeElement!==nm)nm.value=s.name||'';
+    if(document.activeElement!==am)am.value=s.amount==null?'':String(s.amount);
+    nm.hidden=(ty.value!=='person');
+    ty.disabled=nm.disabled=am.disabled=!editable;$('.x',r).disabled=!editable;
+    $('.cur',r).textContent=settings.currency;
+  });
+  sexisting.forEach(r=>r.remove());
+  $('#nosrc').hidden=srcs.length>0;
+  $('#addSrc').disabled=!editable;
+  // expense rows (keyed, so typing never loses focus)
+  const host=$('#exprows');
+  const existing=new Map($$('.exprow',host).map(r=>[r.dataset.id,r]));
+  c.exps.forEach((e,i)=>{
+    let r=existing.get(e.id);if(!r)r=makeRow(e.id);existing.delete(e.id);
+    if(host.children[i]!==r)host.insertBefore(r,host.children[i]||null);
+    $('.no',r).textContent=(i+1)+'.';
+    const nm=$('.nm',r),am=$('.am',r);
+    if(document.activeElement!==nm)nm.value=e.name;
+    if(document.activeElement!==am)am.value=e.amount==null?'':String(e.amount);
+    nm.disabled=am.disabled=!editable;$('.x',r).disabled=!editable;
+    $('.cur',r).textContent=settings.currency;
+  });
+  existing.forEach(r=>r.remove());
+  $('#noexp').hidden=c.exps.length>0;
+  $('#addExp').disabled=!editable;
+  renderTotals();
+  // carry-over hint
+  const hint=$('#hint');hint.replaceChildren();hint.hidden=true;
+  const p=prevDate(d);
+  if(p&&editable){
+    const pd=state.days.get(p);
+    if(pd.endCash!=null){
+      const sug=carryFrom(pd),cr=v.startSources.carry;
+      if(sug>0&&(!cr||cr.amount!==sug)){
+        hint.hidden=false;
+        hint.append('Closing from '+fmtShort(p)+' leaves '+money(sug)+' to carry over.',
+          h('button',{class:'btn small',type:'button',onclick:()=>{setSrc('carry',{type:'carry',name:'',amount:sug,t:1});flushNow();renderEntry();}},'Use '+money(sug)));
+      }
+    }
+  }
+  const note=$('#entryNote');
+  if(!state.loaded&&db){note.hidden=false;note.textContent='Loading the ledger…';}
+  else if(!me.canWrite){note.hidden=false;note.textContent='You have view-only access, so entries can’t be changed.';}
+  else if(!editable){note.hidden=false;note.textContent='Past entries can only be changed by an admin.';}
+  else note.hidden=true;
+  fillEditedBy(v);
+}
+let editedToken=0;
+async function fillEditedBy(v){
+  const el=$('#editedBy');const tok=++editedToken;
+  if(!v.updatedAt){el.textContent='';return;}
+  const time=new Date(v.updatedAt).toLocaleTimeString(undefined,{hour:'numeric',minute:'2-digit'});
+  let name='';
+  if(v.updatedBy&&userNS){try{const ps=await userNS.profiles([v.updatedBy]);name=(ps[v.updatedBy]&&ps[v.updatedBy].name)||'';}catch(e){}}
+  if(tok!==editedToken)return;
+  el.textContent='Last edited by '+(name||'a team member')+' at '+time;
+}
+$('#addSrc').addEventListener('click',()=>{
+  const id='s'+Date.now().toString(36)+Math.random().toString(36).slice(2,5);
+  const hasCarry=!!viewOf(entryDate()).startSources.carry;
+  setSrc(id,{type:hasCarry?'home':'carry',name:'',amount:null,t:Date.now()});renderEntry();
+  const a=$('#sa-'+id);if(a)a.focus();
+});
+$('#end').addEventListener('input',e=>{e.target.value=e.target.value.replace(/[^0-9.\-]/g,'');setField('endCash',num(e.target.value));renderTotals();});
+$('#hand').addEventListener('input',e=>{e.target.value=e.target.value.replace(/[^0-9.\-]/g,'');setField('cashInHand',num(e.target.value));renderTotals();});
+['end','hand'].forEach(i=>$('#'+i).addEventListener('blur',flushNow));
+$('#addExp').addEventListener('click',()=>{
+  const id='e'+Date.now().toString(36)+Math.random().toString(36).slice(2,5);
+  setExp(id,{name:'',amount:null,t:Date.now()});renderEntry();
+  const n=$('#n-'+id);if(n)n.focus();
+});
+$('#dateInput').addEventListener('change',async e=>{
+  if(!me.isAdmin||!e.target.value)return;
+  await flushNow();state.entryDate=e.target.value>todayStr()?todayStr():e.target.value;renderEntry();
+});
+$('#todayBtn').addEventListener('click',async()=>{await flushNow();state.entryDate=todayStr();renderEntry();});
+
+/* ---------- admin ---------- */
+let adminToken=0,deleteArm=null;
+function csvCell(v){
+  let s=v==null?'':String(v);
+  if(/^[=+\-@\t\r]/.test(s)&&isNaN(Number(s)))s="'"+s;
+  return /[",\n\r]/.test(s)?'"'+s.replace(/"/g,'""')+'"':s;
+}
+async function exportCsv(btn){
+  if(!dl)return;
+  const keys=Array.from(state.days.keys()).sort();
+  const lines=[['Date','Start cash','Start: carried over','Start: from home','Start: from individuals','End cash','Total expenses','Total sale','Cash in hand','Next day start cash','Expenses (company: amount)']];
+  keys.forEach(k=>{const s=dayStats(k);lines.push([k,s.d.startCash,srcSum(s.d,'carry'),srcSum(s.d,'home'),srcSum(s.d,'person'),s.d.endCash,s.totalExp,s.sale,s.d.cashInHand,s.next,s.exps.filter(e=>e.amount).map(e=>(e.name||'Unnamed')+': '+e.amount).join('; ')]);});
+  try{await dl.save({filename:'daily-expenses.csv',data:lines.map(r=>r.map(csvCell).join(',')).join('\n')});}
+  catch(e){if(e&&e.code!=='declined'){btn.textContent='Couldn’t save the file';setTimeout(()=>{btn.textContent='Export CSV';},3000);}}
+}
+async function renderAdmin(){
+  const host=$('#adminBody');const tok=++adminToken;
+  if(!me.isAdmin){host.replaceChildren(empty('Admins only','Ask the owner of this ledger for editor access.'));return;}
+  const keys=Array.from(state.days.keys()).sort().reverse();
+  const ids=Array.from(new Set(keys.map(k=>state.days.get(k).updatedBy).filter(Boolean)));
+  let ps={};
+  if(ids.length&&userNS){try{ps=await userNS.profiles(ids);}catch(e){}}
+  if(tok!==adminToken)return;
+  const shop=h('input',{type:'text',id:'setShop',value:settings.shopName,maxlength:'60'});
+  const cur=h('input',{type:'text',id:'setCur',value:settings.currency,maxlength:'4'});
+  const saved=h('span',{style:'color:var(--muted);font-size:13px'});
+  const saveBtn=h('button',{class:'btn primary',type:'button',onclick:async()=>{
+    try{await db.doc('settings/app').set({shopName:shop.value.trim()||'Daily Expenses',currency:cur.value.trim()||'৳'});saved.textContent='Saved';}
+    catch(e){saved.textContent='Couldn’t save settings';}
+  }},'Save');
+  const rows=keys.map(k=>{
+    const s=dayStats(k);const who=s.d.updatedBy?((ps[s.d.updatedBy]&&ps[s.d.updatedBy].name)||'Team member'):'—';
+    const del=h('button',{class:'btn small danger',type:'button'},'Delete');
+    del.addEventListener('click',async()=>{
+      if(deleteArm!==k){deleteArm=k;del.textContent='Tap again to delete';setTimeout(()=>{if(deleteArm===k){deleteArm=null;del.textContent='Delete';}},4000);return;}
+      deleteArm=null;try{await db.doc('days/'+k).delete();}catch(e){del.textContent='Couldn’t delete';}
+    });
+    return h('tr',null,
+      h('td',null,fmtShort(k)+' '+parseD(k).getFullYear()),
+      h('td',{class:'num'},s.sale!=null?fmt(s.sale):'Open'),
+      h('td',{class:'num'},fmt(s.totalExp)),
+      h('td',{class:'num'},s.d.cashInHand!=null?fmt(s.d.cashInHand):'—'),
+      h('td',{class:'num'},s.next!=null?fmt(s.next):'—'),
+      h('td',null,who),
+      h('td',null,h('button',{class:'btn small',type:'button',onclick:()=>{state.entryDate=k;setTab('entry');}},'Open'),' ',del));
+  });
+  host.replaceChildren(
+    h('div',{class:'card'},h('h2',null,'Ledger settings'),
+      h('div',{class:'form'},h('div',null,h('label',{for:'setShop'},'Name'),shop),h('div',null,h('label',{for:'setCur'},'Currency symbol'),cur),h('div',null,saveBtn)),
+      h('div',{style:'margin-top:8px'},saved)),
+    h('div',{class:'card'},
+      h('div',{class:'chead'},h('div',null,h('h2',null,'All entries'),h('p',null,keys.length+' days recorded. Open a day to correct it.')),
+        dl?h('button',{class:'btn small',type:'button',onclick:e=>exportCsv(e.currentTarget)},'Export CSV'):null),
+      keys.length?h('div',{class:'tblwrap'},h('table',null,
+        h('thead',null,h('tr',null,['Date','Total sale','Expenses','Cash in hand','Next start','Last edited by',''].map(x=>h('th',null,x)))),
+        h('tbody',null,rows))):empty('No entries yet','Entries appear here as soon as the first day is saved.')),
+    h('div',{class:'card'},h('h2',null,'Who can do what'),
+      h('ul',{class:'roles'},
+        h('li',null,h('b',null,'Admin'),': change any day, delete days, edit settings, manage users, export.'),
+        h('li',null,h('b',null,'Staff'),': fill in today’s entry and see every dashboard.'),
+        h('li',null,h('b',null,'View only'),': see the entries and dashboards.')),
+      h('p',{style:'color:var(--muted);font-size:13px;margin:10px 0 0'},'Add people and set their role in the Users tab.')));
+}
+
+/* ---------- shell ---------- */
+function setTab(t){
+  if((t==='admin'||t==='users')&&!me.isAdmin)t='entry';
+  if(!TABS.includes(t))t='entry';
+  flushNow();
+  state.tab=t;
+  try{if(location.hash!=='#'+t)history.replaceState(null,'','#'+t);}catch(e){}
+  renderAll();
+}
+function renderChrome(){
+  $('#shop').textContent=settings.shopName;
+  $('#role').textContent=me.isAdmin?'Admin':(me.canWrite?'Staff':'View only');
+  const av=$('#avatar');if(me.avatar){av.src=me.avatar;av.hidden=false;}
+  $('#adminTab').hidden=!me.isAdmin;$('#usersTab').hidden=!me.isAdmin;$('#uname').textContent=me.name;
+  $$('.tab').forEach(b=>b.setAttribute('aria-selected',b.dataset.tab===state.tab?'true':'false'));
+  document.title=settings.shopName;
+}
+function renderAll(){
+  renderChrome();
+  TABS.forEach(t=>{$('#view-'+t).hidden=(t!==state.tab);});
+  if(state.tab!=='daily'&&state.tab!=='monthly'&&state.tab!=='yearly'&&state.tab!=='admin')clearObservers();
+  if(state.tab==='entry')renderEntry();
+  else if(state.tab==='daily')renderDaily();
+  else if(state.tab==='monthly')renderMonthly();
+  else if(state.tab==='yearly')renderYearly();
+  else if(state.tab==='admin')renderAdmin();
+  else if(state.tab==='users')renderUsers();
+  else if(state.tab==='account')renderAccount();
+}
+$('#tabs').addEventListener('click',e=>{const b=e.target.closest('.tab');if(b)setTab(b.dataset.tab);});
+window.addEventListener('hashchange',()=>{const t=location.hash.slice(1);if(TABS.includes(t)&&t!==state.tab)setTab(t);});
+
+function fillPickers(){
+  const cy=new Date().getFullYear();
+  let minY=cy;state.days.forEach((_,k)=>{const y=Number(k.slice(0,4));if(y<minY)minY=y;});
+  minY=Math.min(minY,cy-1);
+  const years=[];for(let y=cy;y>=minY;y--)years.push(y);
+  [$('#mYear'),$('#yYear')].forEach(sel=>{
+    const have=Array.from(sel.options).map(o=>o.value).join(',');
+    if(have!==years.join(','))sel.replaceChildren(...years.map(y=>h('option',{value:y},y)));
+  });
+  const ms=$('#mMonth');if(!ms.options.length)ms.replaceChildren(...MONTHS.map((m,i)=>h('option',{value:i},m)));
+}
+function stepMonth(n){let m=state.mMonth+n,y=state.mYear;if(m<0){m=11;y--;}if(m>11){m=0;y++;}state.mMonth=m;state.mYear=y;fillPickers();renderMonthly();}
+$('#dDate').addEventListener('change',e=>{if(e.target.value){state.dailyDate=e.target.value>todayStr()?todayStr():e.target.value;renderDaily();}});
+$('#dPrev').addEventListener('click',()=>{state.dailyDate=addDays(state.dailyDate,-1);renderDaily();});
+$('#dNext').addEventListener('click',()=>{const n=addDays(state.dailyDate,1);if(n<=todayStr()){state.dailyDate=n;renderDaily();}});
+$('#dToday').addEventListener('click',()=>{state.dailyDate=todayStr();renderDaily();});
+$('#mMonth').addEventListener('change',e=>{state.mMonth=Number(e.target.value);renderMonthly();});
+$('#mYear').addEventListener('change',e=>{state.mYear=Number(e.target.value);renderMonthly();});
+$('#mPrev').addEventListener('click',()=>stepMonth(-1));
+$('#mNext').addEventListener('click',()=>stepMonth(1));
+$('#yYear').addEventListener('change',e=>{state.year=Number(e.target.value);renderYearly();});
+$('#yPrev').addEventListener('click',()=>{state.year--;fillPickers();renderYearly();});
+$('#yNext').addEventListener('click',()=>{state.year++;fillPickers();renderYearly();});
+
+/* ---------- boot ---------- */
+{ const t=location.hash.slice(1); if(TABS.includes(t)&&((t!=='admin'&&t!=='users')||me.isAdmin))state.tab=t; }
+fillPickers();
+renderAll();
+
+if(!db){
+  $('#main').hidden=true;$('#tabs').hidden=true;$('#gate').hidden=false;
+  $('#role').textContent='Signed out';
+  return;
+}
+const banner=$('#banner');
+const loadTimer=setTimeout(()=>{if(!state.loaded){banner.hidden=false;banner.textContent='Can’t reach the ledger yet. Showing what is available; it will update once the connection is back.';}},10000);
+db.collection('days').onSnapshot(snap=>{
+  const m=new Map();snap.docs.forEach(d=>{if(d.exists)m.set(d.id,d.data());});
+  state.days=m;
+  if(!snap.metadata.fromCache||state.days.size||!state.loaded){state.loaded=true;clearTimeout(loadTimer);banner.hidden=true;}
+  fillPickers();
+  ensureToday();
+  renderAll();
+},err=>{banner.hidden=false;banner.textContent='The ledger stopped updating. Reload the page to reconnect.';});
+db.doc('settings/app').onSnapshot(s=>{
+  if(s.exists){const d=s.data();settings={shopName:d.shopName||settings.shopName,currency:d.currency||settings.currency};}
+  renderAll();
+},()=>{});
+})();
+</script>
+</body>
+</html>
